@@ -1,38 +1,135 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
 
-type Message = { role: "user" | "model"; text: string; info?: string };
+type Message = { role: "user" | "model"; text: string; input?: number; output?: number; cost?: number };
+type Chat = { id: string; title: string | null };
 
 export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setReady(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (!ready) return null;
+  return session ? <ChatScreen key={session.user.id} /> : <Login />;
+}
+
+function Login() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function go(mode: "in" | "up") {
+    setBusy(true);
+    setNote("");
+    const { data, error } = mode === "in"
+      ? await supabase.auth.signInWithPassword({ email, password })
+      : await supabase.auth.signUp({ email, password });
+    if (error) setNote(error.message);
+    else if (!data.session) setNote("Check your email to confirm, then sign in.");
+    setBusy(false);
+  }
+
+  return (
+    <main className="flex h-dvh items-center justify-center bg-[#efeae2] p-4 text-gray-900">
+      <form
+        onSubmit={(e) => { e.preventDefault(); go("in"); }}
+        className="w-full max-w-sm space-y-3 rounded-lg bg-white p-6 shadow"
+      >
+        <h1 className="text-lg font-semibold text-[#075e54]">Alumnx CoPilot</h1>
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+          placeholder="Email" aria-label="Email" className="w-full rounded border px-3 py-2" />
+        <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
+          placeholder="Password" aria-label="Password" className="w-full rounded border px-3 py-2" />
+        {note && <p className="text-sm text-red-600">{note}</p>}
+        <button disabled={busy} className="w-full rounded bg-[#008069] py-2 text-white disabled:opacity-50">
+          Sign in
+        </button>
+        <button type="button" disabled={busy || !email || password.length < 6} onClick={() => go("up")}
+          className="w-full rounded border border-[#008069] py-2 text-[#008069] disabled:opacity-50">
+          Create account
+        </button>
+      </form>
+    </main>
+  );
+}
+
+// every request carries the login token
+async function api(url: string, init: RequestInit = {}) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(url, {
+    ...init,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` },
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+}
+
+function ChatScreen() {
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [chatId, setChatId] = useState<string>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api("/api/conversations").then((d) => setChats(d.conversations)).catch(console.error);
+  }, []);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
+  async function open(id?: string) {
+    if (busy) return;
+    setMenu(false);
+    setChatId(id);
+    setMessages([]);
+    if (!id) return;
+    setBusy(true);
+    try {
+      setMessages((await api(`/api/conversations?id=${id}`)).messages);
+    } catch {
+      setMessages([{ role: "model", text: "Could not load this chat." }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || busy) return;
+    const question = text.trim();
+    if (!question || busy) return;
 
-    const next: Message[] = [...messages, { role: "user", text: text.trim() }];
+    const next: Message[] = [...messages, { role: "user", text: question }];
     setMessages(next);
     setText("");
     setBusy(true);
 
     try {
-      const res = await fetch("/api/chat", {
+      const data = await api("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next }),
+        body: JSON.stringify({ conversationId: chatId, text: question }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      const info = `${data.input} in · ${data.output} out · $${data.cost.toFixed(5)}`;
-      setMessages([...next, { role: "model", text: data.text, info }]);
+      setMessages([...next, { role: "model", text: data.text, input: data.input, output: data.output, cost: data.cost }]);
+      if (!chatId) {
+        setChatId(data.conversationId);
+        setChats((c) => [{ id: data.conversationId, title: question.slice(0, 60) }, ...c]);
+      }
     } catch {
       setMessages([...next, { role: "model", text: "Sorry, that didn't work. Try again." }]);
     } finally {
@@ -40,19 +137,48 @@ export default function Home() {
     }
   }
 
+  const tokens = messages.reduce((n, m) => n + (m.input ?? 0) + (m.output ?? 0), 0);
+  const spent = messages.reduce((n, m) => n + (m.cost ?? 0), 0);
+
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col bg-[#efeae2] text-gray-900">
-      <header className="bg-[#075e54] px-4 py-3 text-white">
-        <h1 className="font-semibold">Alumnx CoPilot</h1>
-        <p className="text-xs opacity-80">{busy ? "typing..." : "online"}</p>
+      <header className="flex items-center gap-3 bg-[#075e54] px-4 py-3 text-white">
+        <button onClick={() => setMenu(!menu)} className="rounded border border-white/40 px-2 py-1 text-sm">
+          Chats
+        </button>
+        <div className="flex-1">
+          <h1 className="font-semibold">Alumnx CoPilot</h1>
+          <p className="text-xs opacity-80">
+            {busy ? "typing..." : "online"} · this chat: {tokens} tokens, ${spent.toFixed(5)}
+          </p>
+        </div>
+        <button onClick={() => supabase.auth.signOut()} className="text-sm underline">Sign out</button>
       </header>
+
+      {menu && (
+        <nav className="max-h-64 overflow-y-auto border-b bg-white">
+          <button onClick={() => open()} className="block w-full px-4 py-2 text-left font-semibold text-[#008069]">
+            + New chat
+          </button>
+          {chats.map((c) => (
+            <button key={c.id} onClick={() => open(c.id)}
+              className={`block w-full truncate px-4 py-2 text-left ${c.id === chatId ? "bg-gray-100" : ""}`}>
+              {c.title || "Chat"}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <div className="flex-1 space-y-2 overflow-y-auto p-4">
         {messages.map((m, i) => (
           <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
             <div className={`max-w-[80%] rounded-lg px-3 py-2 shadow ${m.role === "user" ? "bg-[#d9fdd3]" : "bg-white"}`}>
               <p className="whitespace-pre-wrap">{m.text}</p>
-              {m.info && <p className="mt-1 text-[10px] text-gray-500">{m.info}</p>}
+              {!!m.cost && (
+                <p className="mt-1 text-[10px] text-gray-500">
+                  {m.input} in · {m.output} out · ${m.cost.toFixed(5)}
+                </p>
+              )}
             </div>
           </div>
         ))}
@@ -60,13 +186,8 @@ export default function Home() {
       </div>
 
       <form onSubmit={send} className="flex gap-2 bg-[#f0f2f5] p-3">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Type a message"
-          maxLength={2000}
-          className="flex-1 rounded-full bg-white px-4 py-2 outline-none"
-        />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message"
+          aria-label="Message" maxLength={2000} className="flex-1 rounded-full bg-white px-4 py-2 outline-none" />
         <button disabled={busy} className="rounded-full bg-[#008069] px-5 text-white disabled:opacity-50">
           Send
         </button>
