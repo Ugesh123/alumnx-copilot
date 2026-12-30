@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import type { Stage } from "@/lib/ai";
 
 // server only: the secret key must never reach the browser
 export function admin() {
@@ -13,4 +14,40 @@ export async function getUser(req: Request) {
   if (!token) return null;
   const { data } = await admin().auth.getUser(token);
   return data.user;
+}
+
+export async function ownsChat(userId: string, chatId: string) {
+  const { data } = await admin().from("conversations").select("id")
+    .eq("id", chatId).eq("user_id", userId).maybeSingle();
+  return !!data;
+}
+
+// save one question, its answer and the cost of each stage
+export async function saveTurn(turn: {
+  userId: string;
+  conversationId?: string;
+  question: string;
+  answer: string;
+  stages: Stage[];
+  category?: string;
+}) {
+  const db = admin();
+  let id = turn.conversationId;
+  if (!id) {
+    const created = await db.from("conversations")
+      .insert({ user_id: turn.userId, title: turn.question.slice(0, 60) }).select("id").single();
+    if (created.error) throw new Error(created.error.message);
+    id = created.data.id as string;
+  }
+  const asked = await db.from("messages")
+    .insert({ conversation_id: id, role: "user", content: turn.question, category: turn.category });
+  if (asked.error) throw new Error(asked.error.message);
+  const answered = await db.from("messages")
+    .insert({ conversation_id: id, role: "model", content: turn.answer, category: turn.category })
+    .select("id").single();
+  if (answered.error) throw new Error(answered.error.message);
+  const logged = await db.from("usage_logs")
+    .insert(turn.stages.map((s) => ({ ...s, message_id: answered.data.id })));
+  if (logged.error) console.error(logged.error.message);
+  return id;
 }

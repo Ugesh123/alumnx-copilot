@@ -68,13 +68,24 @@ function Login() {
 // every request carries the login token
 async function api(url: string, init: RequestInit = {}) {
   const { data } = await supabase.auth.getSession();
+  // the browser sets the content type itself for file uploads
+  const json: Record<string, string> = init.body instanceof FormData ? {} : { "Content-Type": "application/json" };
   const res = await fetch(url, {
     ...init,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` },
+    headers: { ...json, Authorization: `Bearer ${data.session?.access_token}` },
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error);
   return body;
+}
+
+// make job links clickable
+function links(text: string) {
+  return text.split(/(https?:\/\/[^\s)]+)/g).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{part}</a>
+    ) : part,
+  );
 }
 
 function ChatScreen() {
@@ -137,6 +148,34 @@ function ChatScreen() {
     }
   }
 
+  async function upload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || busy) return;
+
+    const label = `📎 Resume: ${file.name}`;
+    const next: Message[] = [...messages, { role: "user", text: label }];
+    setMessages(next);
+    setBusy(true);
+
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      if (chatId) form.append("conversationId", chatId);
+      const data = await api("/api/resume", { method: "POST", body: form });
+      setMessages([...next, { role: "model", text: data.text, input: data.input, output: data.output, cost: data.cost }]);
+      if (!chatId) {
+        setChatId(data.conversationId);
+        setChats((c) => [{ id: data.conversationId, title: label.slice(0, 60) }, ...c]);
+      }
+    } catch (error) {
+      const why = error instanceof Error ? error.message : "Sorry, that didn't work. Try again.";
+      setMessages([...next, { role: "model", text: why }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const tokens = messages.reduce((n, m) => n + (m.input ?? 0) + (m.output ?? 0), 0);
   const spent = messages.reduce((n, m) => n + (m.cost ?? 0), 0);
 
@@ -173,7 +212,7 @@ function ChatScreen() {
         {messages.map((m, i) => (
           <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
             <div className={`max-w-[80%] rounded-lg px-3 py-2 shadow ${m.role === "user" ? "bg-[#d9fdd3]" : "bg-white"}`}>
-              <p className="whitespace-pre-wrap">{m.text}</p>
+              <p className="whitespace-pre-wrap break-words">{links(m.text)}</p>
               {!!m.cost && (
                 <p className="mt-1 text-[10px] text-gray-500">
                   {m.input} in · {m.output} out · ${m.cost.toFixed(5)}
@@ -186,6 +225,11 @@ function ChatScreen() {
       </div>
 
       <form onSubmit={send} className="flex gap-2 bg-[#f0f2f5] p-3">
+        <label className="cursor-pointer self-center text-xl" title="Attach your resume (PDF or Word)">
+          📎
+          <input type="file" accept=".pdf,.docx" onChange={upload} disabled={busy} className="sr-only"
+            aria-label="Attach your resume (PDF or Word)" />
+        </label>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message"
           aria-label="Message" maxLength={2000} className="flex-1 rounded-full bg-white px-4 py-2 outline-none" />
         <button disabled={busy} className="rounded-full bg-[#008069] px-5 text-white disabled:opacity-50">
