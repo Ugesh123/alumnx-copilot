@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { api, supabase } from "@/lib/supabase";
 
-type Message = { role: "user" | "model"; text: string; input?: number; output?: number; cost?: number };
+type Message = { role: "user" | "model"; text: string; input?: number; output?: number; cost?: number; messageId?: number; rating?: string };
 type Chat = { id: string; title: string | null };
 
 export default function Home() {
@@ -65,19 +66,11 @@ function Login() {
   );
 }
 
-// every request carries the login token
-async function api(url: string, init: RequestInit = {}) {
-  const { data } = await supabase.auth.getSession();
-  // the browser sets the content type itself for file uploads
-  const json: Record<string, string> = init.body instanceof FormData ? {} : { "Content-Type": "application/json" };
-  const res = await fetch(url, {
-    ...init,
-    headers: { ...json, Authorization: `Bearer ${data.session?.access_token}` },
-  });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error);
-  return body;
-}
+const RATINGS = [
+  ["happy", "😊", "Happy"],
+  ["neutral", "😐", "Neutral"],
+  ["not_happy", "🙁", "Not happy"],
+];
 
 // make job links clickable
 function links(text: string) {
@@ -136,7 +129,7 @@ function ChatScreen() {
         method: "POST",
         body: JSON.stringify({ conversationId: chatId, text: question }),
       });
-      setMessages([...next, { role: "model", text: data.text, input: data.input, output: data.output, cost: data.cost }]);
+      setMessages([...next, { role: "model", text: data.text, input: data.input, output: data.output, cost: data.cost, messageId: data.messageId }]);
       if (!chatId) {
         setChatId(data.conversationId);
         setChats((c) => [{ id: data.conversationId, title: question.slice(0, 60) }, ...c]);
@@ -163,7 +156,7 @@ function ChatScreen() {
       form.append("file", file);
       if (chatId) form.append("conversationId", chatId);
       const data = await api("/api/resume", { method: "POST", body: form });
-      setMessages([...next, { role: "model", text: data.text, input: data.input, output: data.output, cost: data.cost }]);
+      setMessages([...next, { role: "model", text: data.text, input: data.input, output: data.output, cost: data.cost, messageId: data.messageId }]);
       if (!chatId) {
         setChatId(data.conversationId);
         setChats((c) => [{ id: data.conversationId, title: label.slice(0, 60) }, ...c]);
@@ -173,6 +166,15 @@ function ChatScreen() {
       setMessages([...next, { role: "model", text: why }]);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function rate(messageId: number, rating: string) {
+    try {
+      await api("/api/feedback", { method: "POST", body: JSON.stringify({ messageId, rating }) });
+      setMessages((list) => list.map((m) => (m.messageId === messageId ? { ...m, rating } : m)));
+    } catch {
+      alert("Could not save your feedback. Try again.");
     }
   }
 
@@ -191,6 +193,7 @@ function ChatScreen() {
             {busy ? "typing..." : "online"} · this chat: {tokens} tokens, ${spent.toFixed(5)}
           </p>
         </div>
+        <Link href="/dashboard" className="text-sm underline">Dashboard</Link>
         <button onClick={() => supabase.auth.signOut()} className="text-sm underline">Sign out</button>
       </header>
 
@@ -217,6 +220,17 @@ function ChatScreen() {
                 <p className="mt-1 text-[10px] text-gray-500">
                   {m.input} in · {m.output} out · ${m.cost.toFixed(5)}
                 </p>
+              )}
+              {m.role === "model" && m.messageId && (
+                <div className="mt-1 flex gap-1">
+                  {RATINGS.map(([value, icon, label]) => (
+                    <button key={value} onClick={() => rate(m.messageId!, value)} title={label} aria-label={label}
+                      aria-pressed={m.rating === value}
+                      className={`rounded px-1 ${m.rating === value ? "bg-[#d9fdd3] ring-1 ring-[#008069]" : "opacity-50"}`}>
+                      {icon}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           </div>

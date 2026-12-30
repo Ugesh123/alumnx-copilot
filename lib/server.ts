@@ -49,5 +49,5 @@ export async function saveTurn(turn: {
   const logged = await db.from("usage_logs")
     .insert(turn.stages.map((s) => ({ ...s, message_id: answered.data.id })));
   if (logged.error) console.error(logged.error.message);
-  return id;
+  return { conversationId: id, messageId: answered.data.id as number };
 }

@@ -19,13 +19,16 @@ export async function GET(req: Request) {
   if (!own.data) return Response.json({ error: "Chat not found" }, { status: 404 });
 
   const { data, error } = await db.from("messages")
-    .select("role, content, usage_logs(input_tokens, output_tokens, cost_usd)")
+    .select("id, role, content, usage_logs(input_tokens, output_tokens, cost_usd), feedback(rating, source)")
     .eq("conversation_id", id).order("id");
   if (error) return Response.json({ error: "Could not load messages" }, { status: 500 });
 
   const messages = data.map((m) => {
     const logs = m.usage_logs ?? [];
+    const feedback = [m.feedback].flat()[0];
     return {
+      messageId: m.id,
+      rating: feedback?.source === "human" ? feedback.rating : undefined,
       role: m.role,
       text: m.content,
       input: logs.reduce((n, l) => n + l.input_tokens, 0),

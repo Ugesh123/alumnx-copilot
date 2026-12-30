@@ -89,7 +89,7 @@ Best first.`,
     }
 
     // the resume itself is not stored, only the result
-    const id = await saveTurn({
+    const saved = await saveTurn({
       userId: user.id,
       conversationId,
       question: `📎 Resume: ${file.name.slice(0, 80)}`,
@@ -98,7 +98,7 @@ Best first.`,
       category: "resume",
     });
 
-    return Response.json({ conversationId: id, text: answer, ...totals(stages) });
+    return Response.json({ ...saved, text: answer, ...totals(stages) });
   } catch (error) {
     console.error(error);
     return fail("I couldn't finish the job search. Please try again.", 500);

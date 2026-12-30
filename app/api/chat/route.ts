@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     if (!question) return Response.json({ error: "No message" }, { status: 400 });
 
     const db = admin();
-    let conversationId = body.conversationId;
+    const conversationId = body.conversationId;
     let history: { role: string; content: string }[] = [];
 
     if (conversationId) {
@@ -71,13 +71,13 @@ export async function POST(req: Request) {
     ];
 
     // save only after the answer worked
-    conversationId = await saveTurn({ userId: user.id, conversationId, question, answer: text, stages });
+    const saved = await saveTurn({ userId: user.id, conversationId, question, answer: text, stages });
 
     if (text.includes(NOT_FOUND)) {
       await db.from("kb_gaps").insert({ question: question.slice(0, 500) });
     }
 
-    return Response.json({ conversationId, text, ...totals(stages) });
+    return Response.json({ ...saved, text, ...totals(stages) });
   } catch (error) {
     console.error(error);
     return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
