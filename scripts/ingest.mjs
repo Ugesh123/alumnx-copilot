@@ -31,7 +31,8 @@ for (const c of chunks) {
 }
 
 // replace the old chunks only after every embedding worked
-const del = await db.from("kb_chunks").delete().gt("id", 0);
+// answers taught from the dashboard are kept
+const del = await db.from("kb_chunks").delete().not("heading", "like", "Team answers%");
 if (del.error) throw new Error(del.error.message);
 const ins = await db.from("kb_chunks").insert(rows);
 if (ins.error) throw new Error(ins.error.message);

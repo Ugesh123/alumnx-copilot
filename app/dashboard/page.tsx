@@ -32,6 +32,45 @@ function Bars({ items }: { items: [string, number][] }) {
   ));
 }
 
+// an admin answers a question the bot could not; the bot can use it right away
+function Gap({ question }: { question: string }) {
+  const [answer, setAnswer] = useState("");
+  const [state, setState] = useState<"open" | "busy" | "taught" | "dismissed">("open");
+
+  async function save(action: "teach" | "dismiss") {
+    setState("busy");
+    try {
+      await api("/api/teach", { method: "POST", body: JSON.stringify({ question, answer, action }) });
+      setState(action === "teach" ? "taught" : "dismissed");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Could not save. Try again.");
+      setState("open");
+    }
+  }
+
+  return (
+    <li className="border-t py-2">
+      <p className="font-medium">{question}</p>
+      {state === "taught" ? (
+        <p className="text-[#008069]">✅ Taught. Ask it again in a new chat.</p>
+      ) : state === "dismissed" ? (
+        <p className="text-gray-500">Dismissed.</p>
+      ) : (
+        <div className="mt-1 flex flex-wrap gap-2">
+          <input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000}
+            placeholder="Type the correct answer" aria-label={`Answer for: ${question}`}
+            className="min-w-48 flex-1 rounded border px-2 py-1" />
+          <button onClick={() => save("teach")} disabled={state === "busy" || !answer.trim()}
+            className="rounded bg-[#008069] px-3 py-1 text-white disabled:opacity-50">Teach the bot</button>
+          <button onClick={() => save("dismiss")} disabled={state === "busy"} className="rounded border px-3 py-1">
+            Dismiss
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
 export default function Dashboard() {
   const [data, setData] = useState<Data>();
   const [note, setNote] = useState("Loading...");
@@ -108,9 +147,10 @@ export default function Dashboard() {
 
             {data.isAdmin && (
               <Card title="Questions the Knowledge Base could not answer">
-                <ul className="list-disc pl-5 text-sm">
-                  {data.gaps.map((g) => <li key={g}>{g}</li>)}
+                <ul className="text-sm">
+                  {data.gaps.map((g) => <Gap key={g} question={g} />)}
                 </ul>
+                {data.gaps.length === 0 && <p className="text-sm text-gray-500">Nothing waiting for an answer.</p>}
               </Card>
             )}
           </>

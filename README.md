@@ -9,6 +9,7 @@ A WhatsApp-style assistant for Alumnx AI Labs, built for the AI FDE Talent Hunt.
 - Keeps chat history across sessions and understands follow-up questions
 - Reads a PDF or Word resume and returns up to 5 matching jobs from the Alumnx Jobs MCP, with fit, skill gaps and apply links
 - Collects Happy / Neutral / Not happy feedback, and lets AI rate answers that have none
+- Lets an admin answer an unanswered question from the dashboard, so the bot can use it right away
 - Shows a dashboard: question types, satisfaction (Human Provided vs AI Evaluated), tokens and cost by stage and by conversation, and unanswered questions
 
 ## Architecture

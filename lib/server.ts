@@ -65,3 +65,8 @@ export async function overDailyLimit(userId: string) {
   if (mine.error || all.error) throw new Error("Could not check the daily limit");
   return (mine.count ?? 0) >= PER_USER || (all.count ?? 0) >= EVERYONE;
 }
+
+export function isAdmin(email?: string) {
+  const admins = (process.env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((e) => e.trim()).filter(Boolean);
+  return admins.includes((email ?? "").toLowerCase());
+}
