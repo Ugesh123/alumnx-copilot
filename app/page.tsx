@@ -72,14 +72,18 @@ const RATINGS = [
   ["not_happy", "🙁", "Not happy"],
 ];
 
-// make job links clickable
-function links(text: string) {
-  return text.split(/(https?:\/\/[^\s)]+)/g).map((part, i) =>
-    i % 2 ? (
+// show **bold**, bullet points and clickable links
+function format(text: string) {
+  return text.replace(/^\s*\*\s+/gm, "• ").split(/(\*\*[^*\n]+\*\*|https?:\/\/[^\s)]+)/g).map((part, i) => {
+    if (i % 2 === 0) return part;
+    if (part.startsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    return (
       <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{part}</a>
-    ) : part,
-  );
+    );
+  });
 }
+
+const QUICK = ["What programs do you offer?", "What are the fees?", "How do I become an FDE?"];
 
 // shown in every new chat; no model call, so it costs nothing
 const WELCOME = `Hi! 👋 This is Alumnx CoPilot.
@@ -122,9 +126,12 @@ function ChatScreen() {
     }
   }
 
-  async function send(e: React.FormEvent) {
+  function send(e: React.FormEvent) {
     e.preventDefault();
-    const question = text.trim();
+    ask(text.trim());
+  }
+
+  async function ask(question: string) {
     if (!question || busy) return;
 
     const next: Message[] = [...messages, { role: "user", text: question }];
@@ -224,14 +231,28 @@ function ChatScreen() {
         {!chatId && messages.length === 0 && (
           <div className="flex justify-start">
             <div className="max-w-[80%] rounded-lg bg-white px-3 py-2 shadow">
-              <p className="whitespace-pre-wrap">{WELCOME}</p>
+              <p className="whitespace-pre-wrap">{format(WELCOME)}</p>
             </div>
+          </div>
+        )}
+        {!chatId && messages.length === 0 && (
+          <div className="flex flex-wrap gap-2">
+            {QUICK.map((q) => (
+              <button key={q} onClick={() => ask(q)}
+                className="rounded-full border border-[#008069] bg-white px-3 py-1 text-sm text-[#008069]">
+                {q}
+              </button>
+            ))}
+            <label className="cursor-pointer rounded-full border border-[#008069] bg-white px-3 py-1 text-sm text-[#008069]">
+              📎 Upload resume
+              <input type="file" accept=".pdf,.docx" onChange={upload} className="sr-only" />
+            </label>
           </div>
         )}
         {messages.map((m, i) => (
           <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
             <div className={`max-w-[80%] rounded-lg px-3 py-2 shadow ${m.role === "user" ? "bg-[#d9fdd3]" : "bg-white"}`}>
-              <p className="whitespace-pre-wrap break-words">{links(m.text)}</p>
+              <p className="whitespace-pre-wrap break-words">{format(m.text)}</p>
               {!!m.cost && (
                 <p className="mt-1 text-[10px] text-gray-500">
                   {m.input} in · {m.output} out · ${m.cost.toFixed(5)}
@@ -251,6 +272,16 @@ function ChatScreen() {
             </div>
           </div>
         ))}
+        {busy && (
+          <div className="flex justify-start" role="status" aria-label="Assistant is typing">
+            <div className="flex gap-1 rounded-lg bg-white px-3 py-3 shadow">
+              {[0, 150, 300].map((delay) => (
+                <span key={delay} style={{ animationDelay: `${delay}ms` }}
+                  className="h-2 w-2 rounded-full bg-gray-400 motion-safe:animate-bounce" />
+              ))}
+            </div>
+          </div>
+        )}
         <div ref={bottom} />
       </div>
 
