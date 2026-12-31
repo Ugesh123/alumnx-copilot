@@ -81,6 +81,14 @@ function links(text: string) {
   );
 }
 
+// shown in every new chat; no model call, so it costs nothing
+const WELCOME = `Hi! 👋 This is Alumnx CoPilot.
+I can help you with:
+• Questions about Alumnx programs, fees and career advice
+• Job matches: tap 📎 and upload your resume (PDF or Word)
+
+What would you like to know?`;
+
 function ChatScreen() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [chatId, setChatId] = useState<string>();
@@ -213,6 +221,13 @@ function ChatScreen() {
       )}
 
       <div className="flex-1 space-y-2 overflow-y-auto p-4">
+        {!chatId && messages.length === 0 && (
+          <div className="flex justify-start">
+            <div className="max-w-[80%] rounded-lg bg-white px-3 py-2 shadow">
+              <p className="whitespace-pre-wrap">{WELCOME}</p>
+            </div>
+          </div>
+        )}
         {messages.map((m, i) => (
           <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
             <div className={`max-w-[80%] rounded-lg px-3 py-2 shadow ${m.role === "user" ? "bg-[#d9fdd3]" : "bg-white"}`}>
