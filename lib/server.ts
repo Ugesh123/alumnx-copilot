@@ -51,3 +51,17 @@ export async function saveTurn(turn: {
   if (logged.error) console.error(logged.error.message);
   return { conversationId: id, messageId: answered.data.id as number };
 }
+
+// protects the monthly model budget on a public link
+const PER_USER = 30;
+const EVERYONE = 150;
+
+export async function overDailyLimit(userId: string) {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const count = () => admin().from("messages")
+    .select("id, conversations!inner(user_id)", { count: "exact", head: true })
+    .eq("role", "user").gte("created_at", since);
+  const [mine, all] = await Promise.all([count().eq("conversations.user_id", userId), count()]);
+  if (mine.error || all.error) throw new Error("Could not check the daily limit");
+  return (mine.count ?? 0) >= PER_USER || (all.count ?? 0) >= EVERYONE;
+}

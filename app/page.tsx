@@ -134,8 +134,9 @@ function ChatScreen() {
         setChatId(data.conversationId);
         setChats((c) => [{ id: data.conversationId, title: question.slice(0, 60) }, ...c]);
       }
-    } catch {
-      setMessages([...next, { role: "model", text: "Sorry, that didn't work. Try again." }]);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : "Sorry, that didn't work. Try again.";
+      setMessages([...next, { role: "model", text: why }]);
     } finally {
       setBusy(false);
     }

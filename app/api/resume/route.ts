@@ -3,7 +3,7 @@ import { extractText, getDocumentProxy } from "unpdf";
 import { ai, answerStage, totals, MODEL } from "@/lib/ai";
 import { findJobs } from "@/lib/jobs";
 import { redact } from "@/lib/resume";
-import { getUser, ownsChat, saveTurn } from "@/lib/server";
+import { getUser, overDailyLimit, ownsChat, saveTurn } from "@/lib/server";
 
 export const maxDuration = 60;
 
@@ -37,6 +37,8 @@ export async function POST(req: Request) {
   try {
     const user = await getUser(req);
     if (!user) return fail("Please sign in", 401);
+
+    if (await overDailyLimit(user.id)) return fail("Daily limit reached. Please try again tomorrow.", 429);
 
     const form = await req.formData();
     const file = form.get("file");

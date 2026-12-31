@@ -1,5 +1,5 @@
 import { ai, answerStage, totals, EMBED_MODEL, MODEL, type Stage } from "@/lib/ai";
-import { admin, getUser, ownsChat, saveTurn } from "@/lib/server";
+import { admin, getUser, overDailyLimit, ownsChat, saveTurn } from "@/lib/server";
 
 const NOT_FOUND = "I don't have that in the Alumnx Knowledge Base.";
 
@@ -14,6 +14,10 @@ export async function POST(req: Request) {
   try {
     const user = await getUser(req);
     if (!user) return Response.json({ error: "Please sign in" }, { status: 401 });
+
+    if (await overDailyLimit(user.id)) {
+      return Response.json({ error: "Daily limit reached. Please try again tomorrow." }, { status: 429 });
+    }
 
     const body = (await req.json()) as { conversationId?: string; text?: string };
     const question = String(body.text ?? "").trim().slice(0, 2000);
