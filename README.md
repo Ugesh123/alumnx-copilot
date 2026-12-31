@@ -42,6 +42,9 @@ flowchart LR
 
 The dashboard shows the live figures. Embedding tokens are estimated, because the reply does not include a count.
 
+## Testing
+30 questions run against the real search and prompt: **30 of 30 passed**, including 4 the Knowledge Base cannot answer. Model cost for the run: $0.009. The check looks for the expected fact in each answer. See [TEST-RESULTS.md](TEST-RESULTS.md), or run `node --env-file=.env.local scripts/eval.mjs`.
+
 ## Security
 - Keys and the MCP link are in environment variables only
 - The Supabase secret key is used only on the server; row level security blocks direct browser access
