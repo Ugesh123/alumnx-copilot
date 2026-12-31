@@ -26,17 +26,19 @@ export default function Home() {
 }
 
 function Login() {
+  const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function go(mode: "in" | "up") {
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
     setBusy(true);
     setNote("");
-    const { data, error } = mode === "in"
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password });
+    const { data, error } = creating
+      ? await supabase.auth.signUp({ email, password })
+      : await supabase.auth.signInWithPassword({ email, password });
     if (error) setNote(error.message);
     else if (!data.session) setNote("Check your email to confirm, then sign in.");
     setBusy(false);
@@ -44,23 +46,25 @@ function Login() {
 
   return (
     <main className="flex h-dvh items-center justify-center bg-[#efeae2] p-4 text-gray-900">
-      <form
-        onSubmit={(e) => { e.preventDefault(); go("in"); }}
-        className="w-full max-w-sm space-y-3 rounded-lg bg-white p-6 shadow"
-      >
+      <form onSubmit={submit} className="w-full max-w-sm space-y-3 rounded-lg bg-white p-6 shadow">
         <h1 className="text-lg font-semibold text-[#075e54]">Alumnx CoPilot</h1>
+        <p className="text-sm text-gray-600">{creating ? "Create a new account" : "Sign in to your account"}</p>
         <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
           placeholder="Email" aria-label="Email" className="w-full rounded border px-3 py-2" />
         <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password" aria-label="Password" className="w-full rounded border px-3 py-2" />
-        {note && <p className="text-sm text-red-600">{note}</p>}
+          placeholder={creating ? "New password (6+ characters)" : "Password"} aria-label="Password"
+          className="w-full rounded border px-3 py-2" />
+        {note && <p role="alert" className="text-sm text-red-600">{note}</p>}
         <button disabled={busy} className="w-full rounded bg-[#008069] py-2 text-white disabled:opacity-50">
-          Sign in
+          {creating ? "Create account" : "Sign in"}
         </button>
-        <button type="button" disabled={busy || !email || password.length < 6} onClick={() => go("up")}
-          className="w-full rounded border border-[#008069] py-2 text-[#008069] disabled:opacity-50">
-          Create account
-        </button>
+        <p className="text-center text-sm">
+          {creating ? "Already have an account? " : "New here? "}
+          <button type="button" onClick={() => { setCreating(!creating); setNote(""); }}
+            className="font-semibold text-[#008069] underline">
+            {creating ? "Sign in" : "Create account"}
+          </button>
+        </p>
       </form>
     </main>
   );
